@@ -1,156 +1,58 @@
-# C-Shark: Command-Line Packet Sniffer 🦈
+# CShark
 
-A terminal-based network packet sniffer built in C using libpcap, featuring layer-by-layer packet dissection from Ethernet (Layer 2) to Application (Layer 7).
+A command-line packet sniffer in C, built on libpcap. You pick a network interface, it captures live traffic and prints each packet layer by layer: Ethernet, then IPv4, IPv6 or ARP, then TCP or UDP, then the payload. You can capture everything or filter by protocol, and after a capture you can go back and inspect any stored packet in full.
 
-## Overview
+Built for the Operating Systems and Networks course at IIIT Hyderabad (Monsoon 2025). About 1,200 lines of C.
 
-C-Shark is a comprehensive packet sniffing tool that allows you to:
-- Discover and select network interfaces
-- Capture live network traffic in real-time
-- Apply protocol filters (HTTP, HTTPS, DNS, ARP, TCP, UDP)
-- Parse packets layer-by-layer (Ethernet, IP/IPv6/ARP, TCP/UDP, Application)
-- Store captured packets for later inspection
-- Perform detailed forensic analysis on individual packets
+## Build and run
 
-## Features
-
-### Phase 1: Interface Discovery & Basic Capture
-- Automatic detection of all network interfaces
-- Interactive interface selection
-- Live packet capture with ID, timestamp, and length
-- Graceful handling of Ctrl+C (stops capture) and Ctrl+D (exits program)
-
-### Phase 2: Layer-by-Layer Dissection
-- **Layer 2 (Ethernet)**: MAC addresses, EtherType identification
-- **Layer 3 (Network)**:
-  - IPv4: Source/Dest IP, Protocol, TTL, Flags, Header details
-  - IPv6: Source/Dest IPv6, Next Header, Hop Limit, Flow Label
-  - ARP: Operation type, Sender/Target MAC and IP addresses
-- **Layer 4 (Transport)**:
-  - TCP: Ports, Sequence/Ack numbers, Flags (SYN, ACK, etc.), Window size
-  - UDP: Ports, Length, Checksum
-- **Layer 7 (Application)**: Protocol identification, Hex dump of payload (first 64 bytes)
-
-### Phase 3: Protocol Filtering
-Support for filtering by:
-- HTTP (port 80)
-- HTTPS (port 443)
-- DNS (port 53)
-- ARP
-- TCP
-- UDP
-
-### Phase 4: Session Storage
-- Stores up to 10,000 packets per session
-- Automatic memory management (clears previous session on new capture)
-- Prevents memory leaks with proper cleanup
-
-### Phase 5: Forensic Analysis
-- List all captured packets with summary
-- Select individual packets for detailed inspection
-- Complete hex dump of entire packet frame
-- Layer-by-layer breakdown with raw hex values and human-readable interpretations
-
-## Requirements
-
-### System Requirements
-- Linux operating system (tested on Ubuntu/Debian)
-- Root/sudo privileges (required for packet capture)
-- GCC compiler
-- libpcap development library
-
-### Installing Dependencies
+Linux, with gcc, make and the libpcap headers:
 
 ```bash
-# On Ubuntu/Debian
-sudo apt-get update
-sudo apt-get install libpcap-dev gcc make
-
-# Or use the Makefile
-make install-deps
-```
-
-## Building
-
-```bash
+sudo apt install libpcap-dev     # or: make install-deps
 make
+sudo ./cshark                    # capturing packets needs root
 ```
 
-This will compile all source files and create the `cshark` executable.
+## Using it
 
-## Usage
+1. CShark lists the network interfaces it finds and asks you to pick one (`lo` is handy for testing).
+2. Pick from the menu: sniff all packets, sniff with a filter, or inspect the last session.
+3. Ctrl+C stops a capture and returns to the menu. Ctrl+D at the menu exits.
 
-### Running C-Shark
+Filters: HTTP (port 80), HTTPS (port 443), DNS (port 53), ARP, TCP and UDP.
+
+To try it on loopback, run CShark on `lo` in one terminal and make some traffic in another:
 
 ```bash
-sudo ./cshark
+ping -c 3 127.0.0.1
+curl http://localhost:8000      # with something listening, e.g. python3 -m http.server
 ```
 
-**Note:** Root privileges (sudo) are required for packet capture.
+## What it shows for each packet
 
-### Basic Workflow
+- **Ethernet:** source and destination MAC, EtherType.
+- **IPv4:** addresses, protocol, TTL, header length and flags. **IPv6:** addresses, next header, hop limit, traffic class and flow label. **ARP:** request or reply, sender and target MAC and IP.
+- **TCP:** ports, sequence and acknowledgement numbers, flags (SYN, ACK, FIN, RST, PSH, URG) and window size. **UDP:** ports, length and checksum.
+- **Payload:** the protocol guessed from the port (HTTP, HTTPS or DNS) and a hex and ASCII dump of the first 64 bytes.
 
-1. **Select Interface**: Choose from the list of available network interfaces
-2. **Main Menu**: Choose one of four options:
-   - Start Sniffing (All Packets)
-   - Start Sniffing (With Filters)
-   - Inspect Last Session
-   - Exit
+Inspecting the last session lists every stored packet with a one-line summary. Choosing one prints the full frame as a hex dump and the layer-by-layer breakdown, with raw values next to their meaning.
 
-3. **Capture Packets**: Watch live packets scroll by with detailed layer information
-4. **Stop Capture**: Press Ctrl+C to stop and return to menu
-5. **Inspect**: View detailed analysis of captured packets
+## How it works
 
-## Project Structure
+- Interfaces come from `pcap_findalldevs`, and capture uses `pcap_open_live` in promiscuous mode with `pcap_loop` calling a packet handler.
+- Filters are compiled into BPF programs with `pcap_compile` and attached with `pcap_setfilter`, so the kernel drops unwanted packets before they reach the program.
+- The handler walks the headers by hand: it reads the EtherType, casts the next bytes to the IPv4, IPv6 or ARP header, uses the IP header length to find the TCP or UDP header, and uses the TCP data offset to find the payload.
+- Each captured packet is copied into a session buffer of up to 10,000 packets for later inspection. Starting a new capture frees the previous session.
+- Ctrl+C is caught with a signal handler that calls `pcap_breakloop`, so a capture stops cleanly without killing the program.
+
+## Code layout
 
 ```
-B/
-├── cshark.c          # Main program and menu logic
-├── cshark.h          # Header file with structures and prototypes
-├── interface.c       # Interface discovery and selection
-├── capture.c         # Packet capture and live display
-├── parser.c          # Layer-by-layer packet parsing
-├── filter.c          # Protocol filtering
-├── storage.c         # Session storage and memory management
-├── inspection.c      # Detailed packet inspection
-├── Makefile          # Build system
-├── README.md         # This file
-├── CHANGELOG.md      # Development history
-└── VIVA_GUIDE.md     # Study guide for viva/evaluation
+cshark.c             main menu
+interface.c          listing and choosing interfaces
+capture.c            capture loop, header parsing, session storage, packet inspection
+filter.c             protocol filter menu
+cshark.h             shared declarations
+custom_ether_arp.h   ARP header struct
 ```
-
-## Testing
-
-Test on loopback interface for predictable results:
-
-```bash
-# Terminal 1: Run C-Shark on loopback
-sudo ./cshark
-# Select 'lo' interface
-
-# Terminal 2: Generate traffic
-ping 127.0.0.1
-curl http://localhost
-```
-
-## Key Features Implemented
-
-✅ **Phase 1**: Interface discovery and basic capture  
-✅ **Phase 2**: Full layer-by-layer parsing (L2-L7)  
-✅ **Phase 3**: Protocol filtering (HTTP, HTTPS, DNS, ARP, TCP, UDP)  
-✅ **Phase 4**: Session storage with memory management  
-✅ **Phase 5**: Detailed forensic inspection  
-
-## Memory Management
-
-C-Shark carefully manages memory with proper allocation and cleanup to prevent leaks.
-
-## Known Limitations
-
-- Maximum 10,000 packets per session (configurable)
-- No persistent storage between runs
-- Cannot decrypt encrypted traffic
-
----
-
-**Built for LAZY Corp's C-Shark Division 🦈**

@@ -1,16 +1,11 @@
-# C-Shark Packet Sniffer Makefile
+# CShark packet sniffer
 
 CC = gcc
 CFLAGS = -Wall -Wextra -O2 -std=c11
 LDFLAGS = -lpcap
 TARGET = cshark
 
-# Source files - Phase 1 only (add more as we progress)
-SRCS = cshark.c interface.c capture.c
-# SRCS += parser.c      # Uncomment for Phase 2
-SRCS += filter.c      # Uncomment for Phase 3  
-# SRCS += storage.c     # Uncomment for Phase 4
-# SRCS += inspection.c  # Uncomment for Phase 5
+SRCS = cshark.c interface.c capture.c filter.c
 OBJS = $(SRCS:.c=.o)
 HEADERS = cshark.h
 
@@ -22,7 +17,7 @@ $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(OBJS) $(LDFLAGS)
 	@echo ""
 	@echo "==================================================="
-	@echo "  C-Shark compiled successfully!"
+	@echo "  CShark built"
 	@echo "  Run with: sudo ./$(TARGET)"
 	@echo "==================================================="
 	@echo ""
@@ -45,7 +40,7 @@ install-deps:
 
 # Help target
 help:
-	@echo "C-Shark Makefile"
+	@echo "CShark Makefile"
 	@echo ""
 	@echo "Targets:"
 	@echo "  all          - Build the C-Shark executable (default)"
